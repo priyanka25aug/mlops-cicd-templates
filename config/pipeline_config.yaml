@@ -1,0 +1,33 @@
+project:
+  id: your-gcp-project-id
+  region: us-central1
+
+training:
+  container_uri: gcr.io/cloud-aiplatform/training/tf-cpu.2-11:latest
+  machine_type: n1-standard-4
+  hyperparameters:
+    learning_rate: 0.001
+    epochs: 10
+    batch_size: 32
+
+evaluation:
+  accuracy_threshold: 0.85
+  dataset_uri: gs://your-bucket/eval-dataset
+
+deployment:
+  endpoint_display_name: financial-classifier-endpoint
+  traffic_stages:
+    shadow: 0
+    canary: 10
+    partial: 50
+    full: 100
+  canary_min_agreement_rate: 0.80
+
+audit:
+  bigquery_dataset: mlops_audit
+  bigquery_table: deployment_events
+  local_fallback: deployment_audit.jsonl
+
+rollback:
+  auto_rollback_on_accuracy_drop: true
+  accuracy_drop_threshold: 0.05

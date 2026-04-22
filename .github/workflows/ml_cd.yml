@@ -1,0 +1,46 @@
+name: ML CD Pipeline
+
+on:
+  workflow_run:
+    workflows: ["ML CI Pipeline"]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  shadow-deploy:
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Shadow deploy — run new model alongside production
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          VERTEX_MODEL_ID: ${{ secrets.VERTEX_MODEL_ID }}
+          MOCK_MODE: "true"
+        run: python scripts/shadow_deploy.py
+
+      - name: Compare shadow vs production metrics
+        run: python scripts/evaluate_and_gate.py --mode shadow
+
+      - name: Promote to canary (10% traffic) on pass
+        if: success()
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          MOCK_MODE: "true"
+        run: python pipelines/deploy_pipeline.py --stage canary --traffic-split 10
+
+      - name: Log deployment event to BigQuery
+        if: always()
+        env:
+          BQ_DATASET: ${{ secrets.BQ_DATASET }}
+          MOCK_MODE: "true"
+        run: python scripts/audit_trail.py --event deploy --stage canary
